@@ -1,0 +1,54 @@
+paths:
+  sqlite_path: ./data/papers.db
+  gdrive_dir: ./drive
+  obsidian_dir: ./obsidian
+
+screening:
+  min_score: 60
+  deep_summary_min_score: 70
+
+budget:
+  daily_usd_limit: 2.0
+  max_calls_per_run: null
+
+dedup:
+  title_similarity_threshold: 0.94
+  fuzzy_title_min_length: 24
+
+backfill:
+  years: 3
+  target: 300
+  year_weights: [0.45, 0.35, 0.20]
+  candidate_multiplier: 4
+
+cors_origins:
+  - http://localhost:5173
+  - http://127.0.0.1:5173
+
+model_routes:
+  screen: { provider: deepseek, model: deepseek-chat }
+  deep_summary: { provider: gemini, model: gemini-3.5-flash-lite }
+  trend_report: { provider: deepseek, model: deepseek-reasoner }
+
+topics:
+  llm_agents:
+    name: LLM 与 AI Agents
+    keywords: [LLM, AI agents, planning, memory, tool calling, multi-agent, 规划, 记忆, 工具调用, 多智能体]
+    arxiv_categories: [cs.AI, cs.CL, cs.MA, cs.LG]
+    search_terms: [LLM agents, language model agents, agentic AI, tool calling, multi-agent LLM]
+  nlp_reasoning_alignment:
+    name: NLP、推理能力与对齐微调
+    keywords: [natural language processing, reasoning, alignment, SFT, RLHF, DPO, 推理, 对齐, 微调]
+    arxiv_categories: [cs.CL, cs.AI, cs.LG]
+    search_terms: [language model reasoning, chain of thought, reinforcement learning from human feedback, preference optimization, instruction tuning]
+  ai_engineering_systems:
+    name: AI 工程与系统
+    keywords: [inference acceleration, serving, deployment, quantization, MCP, Harness, 推理加速, 部署]
+    arxiv_categories: [cs.LG, cs.DC, cs.OS, cs.SE, cs.AI]
+    search_terms: [LLM inference, LLM serving, inference acceleration, model context protocol, LLM quantization]
+  ai_general_top_venues:
+    name: AI 主流顶会与 arXiv 热门
+    keywords: [foundation models, representation learning, computer vision, multimodal, 基础模型, 多模态]
+    arxiv_categories: [cs.AI, cs.CL, cs.LG, cs.CV]
+    venues: [NeurIPS, ICML, ICLR, ACL, EMNLP, CVPR]
+    search_terms: [foundation models, multimodal learning, vision language model, computer vision, representation learning]

@@ -1,0 +1,139 @@
+name: Daily papers
+
+"on":
+  schedule:
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Number of completed UTC days to scan
+        type: number
+        default: 1
+      dry_run:
+        description: Preview candidates without calling models or writing to Drive
+        type: boolean
+        default: true
+      exact_window:
+        description: Scan exactly the requested days without automatic catch-up
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-papers-drive
+  cancel-in-progress: false
+
+env:
+  APP_EDITION: opensource
+  APP_LANGUAGE: en
+  APP_TOPICS_FILE: config/topics.yaml
+  DRIVE_ENABLED: "true"
+  PYTHONUNBUFFERED: "1"
+  DAYS: ${{ inputs.days || '1' }}
+  DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+  EXACT_WINDOW: ${{ inputs.exact_window && 'true' || 'false' }}
+
+defaults:
+  run:
+    working-directory: backend
+    shell: bash
+
+jobs:
+  prerequisites:
+    # The template runs after export promotes it to the public workflow path.
+    if: >-
+      contains(github.workflow_ref, '/.github/workflows/daily-papers.yml@') &&
+      (github.event_name == 'workflow_dispatch' || vars.ENABLE_DAILY_WORKFLOW == 'true')
+    runs-on: ubuntu-latest
+    outputs:
+      status: ${{ steps.check.outputs.status }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          working-directory: backend
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked --no-dev
+      - name: Check run prerequisites
+        id: check
+        env:
+          MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          GOOGLE_DRIVE_CLIENT_ID: ${{ secrets.GOOGLE_DRIVE_CLIENT_ID }}
+          GOOGLE_DRIVE_CLIENT_SECRET: ${{ secrets.GOOGLE_DRIVE_CLIENT_SECRET }}
+          GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN }}
+          GOOGLE_DRIVE_ROOT_FOLDER_ID: ${{ secrets.GOOGLE_DRIVE_ROOT_FOLDER_ID }}
+        run: |
+          args=(check-cloud-prereqs --storage gdrive-api)
+          if [[ "$DRY_RUN" == "true" ]]; then
+            args+=(--dry-run)
+          fi
+          exit_code=0
+          status=$(uv run --no-sync arpdex "${args[@]}") || exit_code=$?
+          case "$exit_code:$status" in
+            0:dry_run) message="Preview selected. No model calls or Drive writes." ;;
+            0:ready) message="Credentials are configured. Collection may run." ;;
+            3:missing_secrets) message="Collection skipped because required repository secrets are missing. See the preflight log." ;;
+            *) echo "::error::Cloud prerequisites check failed"; exit 1 ;;
+          esac
+          printf 'status=%s\n' "$status" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+
+  daily:
+    name: ${{ needs.prerequisites.outputs.status == 'dry_run' && 'Preview papers' || 'Collect papers' }}
+    needs: prerequisites
+    if: needs.prerequisites.outputs.status == 'ready' || needs.prerequisites.outputs.status == 'dry_run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          working-directory: backend
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked --no-dev
+      - name: Run daily papers
+        env:
+          RUN_STATUS: ${{ needs.prerequisites.outputs.status }}
+          DAILY_BUDGET_OVERRIDE: ${{ vars.DAILY_BUDGET_USD }}
+          DAILY_SUMMARIES_OVERRIDE: ${{ vars.DAILY_MAX_SUMMARIES }}
+          MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          GOOGLE_DRIVE_CLIENT_ID: ${{ secrets.GOOGLE_DRIVE_CLIENT_ID }}
+          GOOGLE_DRIVE_CLIENT_SECRET: ${{ secrets.GOOGLE_DRIVE_CLIENT_SECRET }}
+          GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN }}
+          GOOGLE_DRIVE_ROOT_FOLDER_ID: ${{ secrets.GOOGLE_DRIVE_ROOT_FOLDER_ID }}
+        run: |
+          export SQLITE_PATH="$RUNNER_TEMP/arpdex/papers.db"
+          export GDRIVE_DIR="$RUNNER_TEMP/arpdex/pdfs"
+          export OBSIDIAN_DIR="$RUNNER_TEMP/arpdex/notes"
+          if [[ -n "$DAILY_BUDGET_OVERRIDE" ]]; then
+            export DAILY_BUDGET_USD="$DAILY_BUDGET_OVERRIDE"
+          fi
+          if [[ -n "$DAILY_SUMMARIES_OVERRIDE" ]]; then
+            export DAILY_MAX_SUMMARIES="$DAILY_SUMMARIES_OVERRIDE"
+          fi
+          args=(daily --days "$DAYS" --storage gdrive-api)
+          if [[ "$RUN_STATUS" == "dry_run" ]]; then
+            args+=(--dry-run)
+          fi
+          if [[ "$EXACT_WINDOW" == "true" ]]; then
+            args+=(--exact-window)
+          fi
+          uv run --no-sync arpdex "${args[@]}"

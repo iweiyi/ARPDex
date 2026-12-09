@@ -1,0 +1,16 @@
+/.env
+/.env.*
+!/.env.example
+/config/privacy_rules.private.json
+/data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite*
+__pycache__/
+.pytest_cache/
+.venv/
+*.egg-info/
+node_modules/
+dist/
+*.tsbuildinfo

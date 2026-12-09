@@ -1,0 +1,67 @@
+# Select this file with APP_TOPICS_FILE=config/topics.opensource.yaml.
+edition: opensource
+default_language: en
+
+paths:
+  sqlite_path: ./data/papers.db
+  gdrive_dir: ./data/pdfs
+  obsidian_dir: ./data/notes
+
+integrations:
+  drive_enabled: false
+  obsidian_enabled: false
+
+screening:
+  min_score: 60
+  deep_summary_min_score: 70
+  daily_max_summaries: 25
+
+dedup:
+  title_similarity_threshold: 0.94
+  fuzzy_title_min_length: 24
+
+budget:
+  daily_usd_limit: 2.0
+  # Each HTTP attempt counts, including retries.
+  max_calls_per_run: null
+  # Use block_when_budget_enabled to require pricing while a daily limit is set.
+  # Text-based preflight estimates omit attachment usage and can differ from the final bill.
+  unpriced_policy: allow_untracked
+
+embedding_device: auto
+cors_origins:
+  - http://localhost:5173
+  - http://127.0.0.1:5173
+
+# Replace the API root and model IDs before running tasks that call a model.
+# The OpenAI-compatible root usually ends in /v1. The client appends /chat/completions.
+# Set MODEL_API_KEY in your environment. Omit api_key_env for a keyless local endpoint.
+# To use native Gemini or Anthropic, route a task to gemini or anthropic and set
+# GEMINI_API_KEY or ANTHROPIC_API_KEY. A named proxy can instead use the gemini
+# or anthropic protocol with its own API root and credential variable.
+providers:
+  research_model:
+    protocol: openai_compatible
+    base_url: https://llm.example.invalid/v1
+    api_key_env: MODEL_API_KEY
+    # Enter rates in USD per million tokens when your service supplies them.
+    # pricing: {input_per_million: 0.5, output_per_million: 2.0}
+
+model_routes:
+  screen: {provider: research_model, model: your-screening-model}
+  deep_summary: {provider: research_model, model: your-summary-model}
+  trend_report: {provider: research_model, model: your-report-model}
+
+topics:
+  machine_learning:
+    name: Machine Learning
+    keywords: [machine learning, generative models, efficient inference]
+    arxiv_categories: [cs.LG, stat.ML]
+  language_and_reasoning:
+    name: Language and Reasoning
+    keywords: [language models, reasoning, agents]
+    arxiv_categories: [cs.CL, cs.AI]
+  computer_vision:
+    name: Computer Vision
+    keywords: [computer vision, multimodal learning, visual understanding]
+    arxiv_categories: [cs.CV]
